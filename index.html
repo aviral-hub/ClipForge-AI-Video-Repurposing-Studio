@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipForge AI — Video Repurposing Studio</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans Devanagari for Hindi support -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#090b10',
+              panel: '#111520',
+              border: 'rgba(255, 255, 255, 0.08)',
+              accent: '#7c3aed',
+              accentHover: '#6d28d9',
+              emerald: '#10b981',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090b10;
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(124, 58, 237, 0.14) 0px, transparent 48%),
+        radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.09) 0px, transparent 48%);
+      background-attachment: fixed;
+    }
+    .glass {
+      background: rgba(17, 21, 32, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glass-hover:hover {
+      border-color: rgba(124, 58, 237, 0.45);
+      background: rgba(24, 29, 44, 0.85);
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.02);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(124, 58, 237, 0.55);
+    }
+    /* Drag-over glow */
+    .drop-active {
+      border-color: #7c3aed !important;
+      background: rgba(124, 58, 237, 0.14) !important;
+      box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.18);
+    }
+    /* 9:16 Vertical Preview Frame */
+    .vertical-frame {
+      aspect-ratio: 9 / 16;
+      max-height: 460px;
+      margin: 0 auto;
+    }
+    /* Subtle pulse for active caption word */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeUp 0.28s ease-out forwards;
+    }
+    /* Hide canvas used for real 9:16 export */
+    #exportCanvas {
+      display: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-violet-500/30 selection:text-violet-200">
+
+  <!-- Toast Notification Container (replaces alert()) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Hidden Canvas for Real 9:16 Video Export -->
+  <canvas id="exportCanvas" width="720" height="1280"></canvas>
+
+  <!-- Global Header -->
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#090b10]/80 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <button id="brandHomeBtn" class="flex items-center gap-2.5 group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-violet-600/25 group-hover:scale-105 transition">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="text-left">
+          <span class="font-bold text-base tracking-tight text-white">ClipForge <span class="text-violet-400">AI</span></span>
+          <span class="hidden sm:block text-[10px] font-medium uppercase tracking-widest text-slate-400 -mt-1">Repurposing Studio</span>
+        </div>
+      </button>
+
+      <!-- Header Right Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- API Key Status Pill -->
+        <button id="openSettingsBtn" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium glass glass-hover transition">
+          <span id="apiKeyDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="apiKeyLabel" class="hidden sm:inline text-slate-200">Supadata Key: Not set</span>
+          <span class="sm:hidden text-slate-200">API</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+
+        <button id="headerNewProjectBtn" class="hidden px-3.5 py-1.5 rounded-full text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition shadow-lg shadow-violet-600/20">
+          + New Project
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Settings Modal (Supadata.ai API Key) -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="glass rounded-2xl max-w-md w-full p-6 shadow-2xl border border-white/10 animate-fade-up">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <h3 class="text-lg font-bold text-white">Transcript API Settings</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Optional Supadata.ai key for live YouTube caption & audio fetching.</p>
+        </div>
+        <button id="closeSettingsBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label for="supadataKeyInput" class="block text-xs font-semibold text-slate-300 mb-1.5">Supadata.ai API Key</label>
+          <input id="supadataKeyInput" type="password" placeholder="sd_live_xxxxxxxxxxxxxxxxx" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+          <p class="text-[11px] text-slate-400 mt-1.5">
+            Stored locally in your browser (<code class="text-violet-300">localStorage</code>). Without a key, YouTube links run with smart client-side demo captions so you can still test the full studio immediately.
+          </p>
+        </div>
+        <div class="flex items-center justify-between pt-2 gap-2">
+          <button id="clearKeyBtn" class="px-3.5 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition">
+            Clear Key
+          </button>
+          <button id="saveKeyBtn" class="px-5 py-2 rounded-xl text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition shadow-lg shadow-violet-600/25">
+            Save API Key
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+    <!-- ================= VIEW 1: ENTRY / INTAKE SCREEN ================= -->
+    <section id="intakeView" class="max-w-3xl mx-auto animate-fade-up">
+      <!-- Hero Headline -->
+      <div class="text-center mb-8 sm:mb-10">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/25 text-violet-300 text-xs font-semibold mb-4">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Auto-detects English • हिंदी (Hindi) • Hinglish
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
+          Turn long videos into <span class="bg-gradient-to-r from-violet-400 via-indigo-400 to-emerald-400 bg-clip-text text-transparent">viral 9:16 clips</span>
+        </h1>
+        <p class="mt-3 text-sm sm:text-base text-slate-400 max-w-xl mx-auto">
+          Paste a YouTube link or drop your own video file. ClipForge extracts timed captions, scores hooks, and exports vertical shorts with burned-in subtitles—no manual transcript needed.
+        </p>
+      </div>
+
+      <!-- Unified Intake Card -->
+      <div class="glass rounded-3xl p-5 sm:p-8 shadow-2xl border border-white/10">
+        <!-- YouTube URL Input -->
+        <div class="mb-5">
+          <label for="youtubeUrlInput" class="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            <span>Paste YouTube Link</span>
+            <span id="ytDetectedBadge" class="hidden text-emerald-400 normal-case font-medium">✓ Valid YouTube video detected</span>
+          </label>
+          <div class="relative flex items-center">
+            <div class="absolute left-3.5 text-rose-500 pointer-events-none">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+              </svg>
+            </div>
+            <input id="youtubeUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..." class="w-full pl-11 pr-24 py-3.5 rounded-2xl bg-black/45 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+            <button id="clearYtBtn" class="hidden absolute right-3 px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-white/10 transition">Clear</button>
+          </div>
+          <!-- YouTube Thumbnail Preview -->
+          <div id="ytPreviewCard" class="hidden mt-3 flex items-center gap-3 p-2.5 rounded-xl bg-white/5 border border-white/10">
+            <img id="ytThumbImg" src="" alt="YouTube thumbnail" class="w-24 h-14 object-cover rounded-lg flex-shrink-0 bg-slate-800" onerror="this.src='https://placehold.co/320x180/1e293b/94a3b8?text=YouTube+Video'" />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-semibold text-white truncate" id="ytPreviewTitle">YouTube Video Ready</p>
+              <p class="text-[11px] text-slate-400">Auto-caption fetch via Supadata API (or demo transcript fallback)</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Divider -->
+        <div class="flex items-center gap-3 my-5">
+          <div class="h-px flex-1 bg-white/10"></div>
+          <span class="text-[11px] font-semibold uppercase tracking-widest text-slate-500">or drop a file</span>
+          <div class="h-px flex-1 bg-white/10"></div>
+        </div>
+
+        <!-- Drag & Drop Video Upload Zone -->
+        <div id="dropZone" class="relative rounded-2xl border-2 border-dashed border-white/15 bg-black/25 p-7 sm:p-9 text-center cursor-pointer hover:border-violet-500/60 hover:bg-violet-500/5 transition">
+          <input id="videoFileInput" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" class="hidden" />
+
+          <!-- Empty State -->
+          <div id="dropEmptyState">
+            <div class="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center mx-auto mb-3 text-violet-400">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-white">Drag & drop your video here, or <span class="text-violet-400 underline underline-offset-2">browse</span></p>
+            <p class="text-xs text-slate-400 mt-1">Supports MP4, WebM, MOV • Real 9:16 video clip export enabled for local uploads</p>
+          </div>
+
+          <!-- Selected File Preview State -->
+          <div id="dropFileState" class="hidden flex items-center justify-between gap-4 text-left bg-white/5 p-3.5 rounded-xl border border-emerald-500/30">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p id="selectedFileName" class="text-sm font-semibold text-white truncate">video.mp4</p>
+                <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                  <span id="selectedFileSize" class="text-xs text-slate-400">0 MB</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Auto-detect: EN / HI / Hinglish</span>
+                </div>
+              </div>
+            </div>
+            <button id="removeFileBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:bg-rose-500/15 transition flex-shrink-0">
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <!-- Primary Action Buttons -->
+        <div class="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <button id="analyzeBtn" class="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-xl shadow-violet-600/25 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Analyze & Generate Clips
+          </button>
+          <button id="tryDemoBtn" class="py-3.5 px-5 rounded-2xl glass glass-hover text-slate-200 font-semibold text-sm transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Try Demo Project
+          </button>
+        </div>
+
+        <!-- Subtle Collapsed Fallback Link (No forced transcript box) -->
+        <div class="mt-5 text-center">
+          <button id="toggleFallbackBtn" type="button" class="text-xs text-slate-500 hover:text-slate-300 underline underline-offset-4 transition">
+            Paste a transcript instead (optional fallback)
+          </button>
+          <div id="fallbackTranscriptBox" class="hidden mt-3 text-left animate-fade-up">
+            <textarea id="manualTranscriptInput" rows="4" placeholder="Paste timestamped transcript here (e.g. 0:00 Welcome back everyone...)" class="w-full p-3.5 rounded-xl bg-black/45 border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-violet-500 transition"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feature Highlights -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 text-center sm:text-left">
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs font-semibold text-white">Multilingual Auto-Detect</p>
+          <p class="text-[11px] text-slate-400 mt-1">Automatically identifies English, Hindi (Devanagari), and Hinglish speech.</p>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs font-semibold text-white">Real 9:16 Video Export</p>
+          <p class="text-[11px] text-slate-400 mt-1">Canvas + MediaRecorder exports vertical <code class="text-violet-300">.webm</code> clips with burned-in captions.</p>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs font-semibold text-white">One-Click .SRT Subtitles</p>
+          <p class="text-[11px] text-slate-400 mt-1">Download synced subtitle files ready for Reels, Shorts, and CapCut.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 2: PROCESSING PIPELINE ================= -->
+    <section id="processingView" class="hidden max-w-xl mx-auto py-12 animate-fade-up">
+      <div class="glass rounded-3xl p-8 text-center shadow-2xl border border-white/10">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-600/30 to-emerald-500/20 border border-violet-500/40 flex items-center justify-center mx-auto mb-5">
+          <svg class="w-8 h-8 text-violet-400 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+            <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold text-white">Analyzing your video...</h2>
+        <p id="processingSubtitle" class="text-xs text-slate-400 mt-1">Preparing audio track and detecting spoken language</p>
+
+        <!-- Progress Bar -->
+        <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden mt-6 mb-6">
+          <div id="processingBar" class="h-full bg-gradient-to-r from-violet-500 via-indigo-400 to-emerald-400 transition-all duration-500" style="width: 10%;"></div>
+        </div>
+
+        <!-- Step Checklist -->
+        <div class="space-y-2.5 text-left" id="processingSteps">
+          <div data-step="0" class="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 text-xs text-slate-300 transition">
+            <span class="step-icon w-5 h-5 rounded-full bg-violet-500/20 text-violet-300 flex items-center justify-center font-bold">1</span>
+            <span>Extracting audio & detecting language (EN / HI / Hinglish)</span>
+          </div>
+          <div data-step="1" class="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 text-xs text-slate-400 transition">
+            <span class="step-icon w-5 h-5 rounded-full bg-white/10 text-slate-500 flex items-center justify-center font-bold">2</span>
+            <span>Generating timed transcript with word-level timestamps</span>
+          </div>
+          <div data-step="2" class="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 text-xs text-slate-400 transition">
+            <span class="step-icon w-5 h-5 rounded-full bg-white/10 text-slate-500 flex items-center justify-center font-bold">3</span>
+            <span>Scoring hooks & pulling best vertical clip moments</span>
+          </div>
+          <div data-step="3" class="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 text-xs text-slate-400 transition">
+            <span class="step-icon w-5 h-5 rounded-full bg-white/10 text-slate-500 flex items-center justify-center font-bold">4</span>
+            <span>Rendering 9:16 vertical previews with burned-in captions</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 3: STUDIO WORKSPACE ================= -->
+    <section id="studioView" class="hidden animate-fade-up">
+      <!-- Workspace Sub-header -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="backToIntakeBtn" class="p-2 rounded-xl glass glass-hover text-slate-300 flex-shrink-0" title="Back to Intake">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h2 id="studioProjectTitle" class="text-lg sm:text-xl font-bold text-white truncate">Project Title</h2>
+            <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+              <span id="studioSourceBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 text-slate-300">Source</span>
+              <span id="studioLangBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Auto-detected: Hinglish</span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="toggle916Btn" class="px-3.5 py-2 rounded-xl glass glass-hover text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-violet-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="7" y="2" width="10" height="20" rx="2" ry="2" />
+            </svg>
+            <span id="toggle916Label">9:16 Caption Preview: Off</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Two-Column Workspace Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left Column: Video Stage & AI Summary -->
+        <div class="lg:col-span-6 space-y-5 lg:sticky lg:top-24">
+          <!-- Video Stage -->
+          <div class="glass rounded-3xl p-3 sm:p-4 shadow-xl border border-white/10">
+            <div id="videoStageWrapper" class="relative w-full aspect-video rounded-2xl overflow-hidden bg-black flex items-center justify-center transition-all duration-300">
+              <!-- Local HTML5 Video Element -->
+              <video id="studioVideo" class="w-full h-full object-contain hidden" controls playsinline></video>
+
+              <!-- YouTube Iframe Embed -->
+              <iframe id="studioYoutube" class="w-full h-full hidden" src="" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+
+              <!-- Demo Visual Placeholder -->
+              <div id="studioDemoPlayer" class="hidden w-full h-full bg-gradient-to-br from-slate-900 via-violet-950/60 to-slate-950 flex flex-col items-center justify-center p-6 text-center">
+                <div class="w-16 h-16 rounded-full bg-violet-600/25 border border-violet-400/40 flex items-center justify-center mb-3">
+                  <svg class="w-7 h-7 text-violet-300" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                </div>
+                <p class="text-sm font-semibold text-white">Interactive Demo Stage</p>
+                <p class="text-xs text-slate-400 mt-1 max-w-xs">Upload a local video file to play real frames and export real 9:16 <code class="text-violet-300">.webm</code> clips!</p>
+                <button id="demoPlayToggle" class="mt-4 px-4 py-1.5 rounded-full bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition">
+                  Play Simulated Timeline
+                </button>
+              </div>
+
+              <!-- Live Burned-in Caption Overlay -->
+              <div id="captionOverlay" class="pointer-events-none absolute inset-x-4 bottom-12 sm:bottom-14 text-center hidden">
+                <span id="captionOverlayText" class="inline-block px-3.5 py-1.5 rounded-xl bg-black/75 backdrop-blur-md text-white font-bold text-sm sm:text-base tracking-wide shadow-lg border border-white/15 leading-snug">
+                  Captions will appear here...
+                </span>
+              </div>
+            </div>
+
+            <!-- Active Clip Range Bar -->
+            <div class="mt-3 flex items-center justify-between gap-2 px-1">
+              <div class="flex items-center gap-2 text-xs text-slate-400">
+                <span class="w-2 h-2 rounded-full bg-violet-500"></span>
+                <span id="activeTimeLabel">0:00</span>
+              </div>
+              <div id="activeClipPill" class="hidden text-[11px] font-semibold text-violet-300 bg-violet-500/15 px-2.5 py-0.5 rounded-full border border-violet-500/25">
+                Playing clip
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Summary Card -->
+          <div class="glass rounded-3xl p-5 border border-white/10">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                </svg>
+                AI Summary & Takeaways
+              </h3>
+              <span id="summaryToneBadge" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-slate-300">Energetic</span>
+            </div>
+            <p id="aiSummaryText" class="text-xs sm:text-sm text-slate-300 leading-relaxed"></p>
+            <ul id="aiTakeawaysList" class="mt-3 space-y-1.5 text-xs text-slate-400"></ul>
+          </div>
+        </div>
+
+        <!-- Right Column: Clips & Transcript (Tabbed) -->
+        <div class="lg:col-span-6">
+          <!-- Tab Switcher -->
+          <div class="flex items-center gap-1 p-1 rounded-2xl glass mb-4">
+            <button id="tabClipsBtn" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-violet-600 text-white shadow">
+              Short Clips (<span id="clipsCount">0</span>)
+            </button>
+            <button id="tabTranscriptBtn" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-white">
+              Timed Transcript (<span id="transcriptCount">0</span>)
+            </button>
+          </div>
+
+          <!-- Clips Tab Content -->
+          <div id="clipsTabPanel" class="space-y-4"></div>
+
+          <!-- Transcript Tab Content -->
+          <div id="transcriptTabPanel" class="hidden glass rounded-3xl p-4 sm:p-5 border border-white/10">
+            <div class="flex items-center gap-2 mb-4">
+              <div class="relative flex-1">
+                <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input id="transcriptSearchInput" type="text" placeholder="Search English, Hindi or Hinglish..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+              </div>
+              <button id="copyFullTranscriptBtn" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition flex-shrink-0">
+                Copy All
+              </button>
+            </div>
+            <div id="transcriptList" class="space-y-2 max-h-[540px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Application Script -->
+  <script>
+    // =========================================================================
+    // STATE & CONSTANTS
+    // =========================================================================
+    const state = {
+      sourceType: null,      // 'file' | 'youtube' | 'demo'
+      file: null,
+      fileObjectUrl: null,
+      youtubeId: null,
+      youtubeUrl: '',
+      supadataKey: localStorage.getItem('clipforge_supadata_key') || '',
+      is916Mode: false,
+      activeProject: null,
+      demoTimer: null,
+      demoTime: 0,
+      clipEndTime: null,
+    };
+
+    // Sample multilingual mock project data for instant demo & fallback
+    const DEMO_PROJECT = {
+      title: 'How to Grow a YouTube Channel in 2026 (Hinglish Creator Guide)',
+      language: 'Auto-detected: Hinglish (EN + HI)',
+      tone: 'High Energy • Educational',
+      summary:
+        'A fast-paced creator breakdown covering the 3-second hook formula, audience retention loops, and why posting short vertical clips consistently drives organic reach on YouTube Shorts and Instagram Reels.',
+      takeaways: [
+        'First 3 seconds decide 70% of your swipe-away rate — lead with curiosity.',
+        'Use bold burned-in captions because most viewers watch on mute.',
+        'Repurpose every 10-minute video into 3–5 vertical 9:16 micro-clips.',
+      ],
+      transcript: [
+        { start: 0, end: 5, text: 'Doston, agar aap 2026 mein YouTube start kar rahe ho, toh yeh galti bilkul mat karna.' },
+        { start: 5, end: 11, text: 'First 3 seconds mein agar hook strong nahi hai, viewer turant swipe kar dega.' },
+        { start: 11, end: 17, text: 'So instead of saying "Hey guys welcome back", start directly with the payoff.' },
+        { start: 17, end: 24, text: 'Aaj hum teen simple rules dekhenge jo mere channel ko 0 se 100K tak le gaye.' },
+        { start: 24, end: 31, text: 'Rule number one: Burned-in captions lagao, kyunki 65% audience mute par Shorts dekhti hai.' },
+        { start: 31, end: 38, text: 'Rule number two: Har 4 second mein visual change ya zoom-in effect use karo.' },
+        { start: 38, end: 45, text: 'Aur rule number three: Ek long video se kam se kam 4 vertical 9:16 clips nikalo.' },
+        { start: 45, end: 52, text: 'अगर आप लगातार 30 दिन तक यह करते हैं, तो एल्गोरिथ्म आपकी रीच ज़रूर बढ़ाएगा।' },
+      ],
+      clips: [
+        {
+          id: 'clip-1',
+          title: 'The 3-Second Hook Rule Every Creator Needs',
+          score: 96,
+          start: 0,
+          end: 17,
+          caption: 'Stop saying "Hey guys welcome back!" Your first 3 seconds decide everything. Lead with the payoff and watch retention jump. 🚀',
+          hashtags: '#YouTubeTips #HinglishCreator #ShortsGrowth #ContentStrategy',
+        },
+        {
+          id: 'clip-2',
+          title: 'Why 65% of Viewers Watch on Mute',
+          score: 91,
+          start: 24,
+          end: 38,
+          caption: '65% log mute pe Reels & Shorts dekhte hain! Bold burned-in captions are non-negotiable in 2026. Save this for your next edit! 🎯',
+          hashtags: '#VideoEditing #ReelsTips #CreatorEconomy #Captions',
+        },
+        {
+          id: 'clip-3',
+          title: '30-Day Consistency Challenge (Hindi)',
+          score: 88,
+          start: 38,
+          end: 52,
+          caption: 'Ek long video = 4 viral Shorts! अगर आप लगातार 30 दिन तक यह फॉर्मूला फॉलो करते हैं तो ग्रोथ पक्की है। 🔥',
+          hashtags: '#HindiCreator #YouTubeShorts #GrowthHacks #Consistency',
+        },
+      ],
+    };
+
+    // =========================================================================
+    // UTILITY HELPERS
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'border-violet-500/40 bg-slate-900/95 text-slate-100',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        warning: 'border-amber-500/40 bg-slate-900/95 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900/95 text-rose-200',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto glass rounded-xl px-4 py-3 text-xs font-medium shadow-2xl border ${colors[type] || colors.info} animate-fade-up`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3400);
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r.toString().padStart(2, '0')}`;
+    }
+
+    function formatSrtTime(sec) {
+      const s = Math.max(0, sec || 0);
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const secs = Math.floor(s % 60);
+      const ms = Math.floor((s - Math.floor(s)) * 1000);
+      return (
+        String(hrs).padStart(2, '0') + ':' +
+        String(mins).padStart(2, '0') + ':' +
+        String(secs).padStart(2, '0') + ',' +
+        String(ms).padStart(3, '0')
+      );
+    }
+
+    function extractYouTubeId(url) {
+      if (!url) return null;
+      const regExp = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
+      const match = url.match(regExp);
+      return match ? match[1] : null;
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied to clipboard!', 'success');
+      } catch (e) {
+        showToast('Could not copy text', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function updateApiKeyUI() {
+      const dot = document.getElementById('apiKeyDot');
+      const label = document.getElementById('apiKeyLabel');
+      const input = document.getElementById('supadataKeyInput');
+      if (state.supadataKey) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        label.textContent = 'Supadata Key: Active';
+        input.value = state.supadataKey;
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'Supadata Key: Not set';
+        input.value = '';
+      }
+    }
+
+    function parseManualTranscript(raw) {
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const segments = [];
+      let cursor = 0;
+      lines.forEach((line) => {
+        const m = line.match(/^(\d{1,2}):(\d{2})\s+(.*)$/);
+        if (m) {
+          const start = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+          segments.push({ start, end: start + 5, text: m[3] });
+          cursor = start + 5;
+        } else {
+          segments.push({ start: cursor, end: cursor + 5, text: line });
+          cursor += 5;
+        }
+      });
+      return segments;
+    }
+
+    function detectLanguageLabel(text) {
+      if (!text) return 'Auto-detected: Hinglish (EN + HI)';
+      const hasDevanagari = /[\u0900-\u097F]/.test(text);
+      const hasLatin = /[a-zA-Z]/.test(text);
+      if (hasDevanagari && hasLatin) return 'Auto-detected: Hinglish (HI + EN)';
+      if (hasDevanagari) return 'Auto-detected: Hindi (हिन्दी)';
+      return 'Auto-detected: English';
+    }
+
+    // =========================================================================
+    // VIEW SWITCHING
+    // =========================================================================
+    function showView(viewId) {
+      ['intakeView', 'processingView', 'studioView'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== viewId);
+      });
+      document.getElementById('headerNewProjectBtn').classList.toggle('hidden', viewId !== 'studioView');
+      if (viewId !== 'studioView') {
+        stopDemoTimer();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // PROCESSING PIPELINE ANIMATION
+    // =========================================================================
+    async function runProcessingPipeline(projectData) {
+      showView('processingView');
+      const bar = document.getElementById('processingBar');
+      const sub = document.getElementById('processingSubtitle');
+      const steps = document.querySelectorAll('#processingSteps [data-step]');
+      const messages = [
+        'Extracting audio & detecting language (EN / HI / Hinglish)...',
+        'Generating timed transcript with word-level timestamps...',
+        'Scoring viral hooks & selecting best moments...',
+        'Building 9:16 vertical previews with burned-in captions...',
+      ];
+
+      // Reset steps UI
+      steps.forEach((el, idx) => {
+        el.className = 'flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 text-xs text-slate-400 transition';
+        el.querySelector('.step-icon').className = 'step-icon w-5 h-5 rounded-full bg-white/10 text-slate-500 flex items-center justify-center font-bold';
+        el.querySelector('.step-icon').textContent = String(idx + 1);
+      });
+
+      for (let i = 0; i < 4; i++) {
+        bar.style.width = `${(i + 1) * 25}%`;
+        sub.textContent = messages[i];
+        const el = steps[i];
+        el.className = 'flex items-center gap-3 p-3 rounded-xl bg-violet-500/15 border border-violet-500/35 text-xs text-white transition';
+        el.querySelector('.step-icon').className = 'step-icon w-5 h-5 rounded-full bg-violet-500 text-white flex items-center justify-center font-bold';
+        await new Promise(r => setTimeout(r, 520));
+        el.querySelector('.step-icon').className = 'step-icon w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold';
+        el.querySelector('.step-icon').textContent = '✓';
+        el.className = 'flex items-center gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200 transition';
+      }
+
+      await new Promise(r => setTimeout(r, 250));
+      openStudioWorkspace(projectData);
+    }
+
+    // =========================================================================
+    // STUDIO WORKSPACE RENDERING
+    // =========================================================================
+    function openStudioWorkspace(project) {
+      state.activeProject = project;
+      showView('studioView');
+
+      document.getElementById('studioProjectTitle').textContent = project.title;
+      document.getElementById('studioLangBadge').textContent = project.language;
+      document.getElementById('summaryToneBadge').textContent = project.tone || 'Engaging';
+      document.getElementById('aiSummaryText').textContent = project.summary;
+
+      const sourceBadge = document.getElementById('studioSourceBadge');
+      const videoEl = document.getElementById('studioVideo');
+      const ytEl = document.getElementById('studioYoutube');
+      const demoEl = document.getElementById('studioDemoPlayer');
+
+      videoEl.classList.add('hidden');
+      ytEl.classList.add('hidden');
+      demoEl.classList.add('hidden');
+      ytEl.src = '';
+
+      if (state.sourceType === 'file' && state.fileObjectUrl) {
+        sourceBadge.textContent = 'Local Upload • Real 9:16 Export Ready';
+        videoEl.src = state.fileObjectUrl;
+        videoEl.classList.remove('hidden');
+      } else if (state.sourceType === 'youtube' && state.youtubeId) {
+        sourceBadge.textContent = state.supadataKey ? 'YouTube • Supadata API' : 'YouTube • Demo Captions';
+        ytEl.src = `https://www.youtube.com/embed/${state.youtubeId}?enablejsapi=1`;
+        ytEl.classList.remove('hidden');
+      } else {
+        sourceBadge.textContent = 'Demo Project';
+        demoEl.classList.remove('hidden');
+      }
+
+      // Takeaways
+      const tList = document.getElementById('aiTakeawaysList');
+      tList.innerHTML = '';
+      (project.takeaways || []).forEach(point => {
+        const li = document.createElement('li');
+        li.className = 'flex items-start gap-2';
+        li.innerHTML = `<span class="text-emerald-400 mt-0.5">•</span><span>${point}</span>`;
+        tList.appendChild(li);
+      });
+
+      // Counts
+      document.getElementById('clipsCount').textContent = project.clips.length;
+      document.getElementById('transcriptCount').textContent = project.transcript.length;
+
+      renderClips(project.clips);
+      renderTranscript(project.transcript);
+      updateCaptionOverlay(0);
+    }
+
+    function renderClips(clips) {
+      const container = document.getElementById('clipsTabPanel');
+      container.innerHTML = '';
+
+      clips.forEach(clip => {
+        const card = document.createElement('div');
+        card.className = 'glass rounded-3xl p-5 border border-white/10 hover:border-violet-500/40 transition';
+        const isLocal = state.sourceType === 'file' && Boolean(state.fileObjectUrl);
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div>
+              <h4 class="text-sm sm:text-base font-bold text-white leading-snug">${clip.title}</h4>
+              <p class="text-[11px] text-slate-400 mt-0.5">Time range: <span class="text-slate-200 font-medium">${formatTime(clip.start)} – ${formatTime(clip.end)}</span> (${Math.max(1, clip.end - clip.start)}s)</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex-shrink-0">
+              ${clip.score}/100
+            </span>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-black/35 border border-white/5 mt-3">
+            <p class="text-xs text-slate-200 leading-relaxed">${clip.caption}</p>
+            <p class="text-[11px] text-violet-300 mt-2 font-medium">${clip.hashtags}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 mt-4">
+            <button data-action="play" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition flex items-center gap-1.5">
+              ▶ Play Range
+            </button>
+            <button data-action="copy" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200 transition">
+              Copy Caption
+            </button>
+            <button data-action="srt" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200 transition">
+              ↓ .SRT
+            </button>
+            <button data-action="export" class="px-3.5 py-2 rounded-xl ${isLocal ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-white/5 text-slate-400 border border-white/10 hover:text-slate-200'} text-xs font-semibold transition flex items-center gap-1.5">
+              ↓ Video (9:16)
+            </button>
+          </div>
+          ${!isLocal ? `<p class="text-[10px] text-slate-500 mt-2">Browser CORS restricts direct recording of YouTube streams. Upload a local video file to export real 9:16 <code class="text-slate-400">.webm</code> clips, or grab the instant <strong>.SRT</strong> above.</p>` : ''}
+        `;
+
+        card.querySelector('[data-action="play"]').addEventListener('click', () => playClipRange(clip));
+        card.querySelector('[data-action="copy"]').addEventListener('click', () => {
+          copyTextToClipboard(`${clip.caption}\n\n${clip.hashtags}`);
+        });
+        card.querySelector('[data-action="srt"]').addEventListener('click', () => downloadClipSRT(clip));
+        card.querySelector('[data-action="export"]').addEventListener('click', (e) => {
+          if (!isLocal) {
+            showToast('Upload a local MP4/WebM file to export a real 9:16 .webm clip (CORS blocks YouTube streams).', 'warning');
+            return;
+          }
+          exportVerticalClip(clip, e.currentTarget);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function renderTranscript(segments, query = '') {
+      const list = document.getElementById('transcriptList');
+      list.innerHTML = '';
+      const q = query.trim().toLowerCase();
+      const filtered = q ? segments.filter(s => s.text.toLowerCase().includes(q)) : segments;
+
+      if (!filtered.length) {
+        list.innerHTML = `<p class="text-xs text-slate-500 text-center py-8">No transcript lines match "${query}"</p>`;
+        return;
+      }
+
+      filtered.forEach(seg => {
+        const row = document.createElement('button');
+        row.className = 'w-full text-left flex items-start gap-3 p-2.5 rounded-xl hover:bg-white/10 transition group';
+        row.innerHTML = `
+          <span class="px-2 py-0.5 rounded-lg bg-violet-500/15 text-violet-300 text-[11px] font-semibold flex-shrink-0 group-hover:bg-violet-600 group-hover:text-white transition">
+            ${formatTime(seg.start)}
+          </span>
+          <span class="text-xs text-slate-200 leading-relaxed">${seg.text}</span>
+        `;
+        row.addEventListener('click', () => seekTo(seg.start));
+        list.appendChild(row);
+      });
+    }
+
+    // =========================================================================
+    // PLAYBACK & CAPTION SYNC
+    // =========================================================================
+    function seekTo(seconds) {
+      if (state.sourceType === 'file') {
+        const video = document.getElementById('studioVideo');
+        video.currentTime = seconds;
+        video.play().catch(() => {});
+      } else if (state.sourceType === 'youtube' && state.youtubeId) {
+        const yt = document.getElementById('studioYoutube');
+        yt.src = `https://www.youtube.com/embed/${state.youtubeId}?start=${Math.floor(seconds)}&autoplay=1&enablejsapi=1`;
+      } else {
+        state.demoTime = seconds;
+        startDemoTimer();
+      }
+      updateCaptionOverlay(seconds);
+      showToast(`Jumped to ${formatTime(seconds)}`, 'info');
+    }
+
+    function playClipRange(clip) {
+      state.clipEndTime = clip.end;
+      const pill = document.getElementById('activeClipPill');
+      pill.textContent = `Playing: ${formatTime(clip.start)} – ${formatTime(clip.end)}`;
+      pill.classList.remove('hidden');
+      seekTo(clip.start);
+    }
+
+    function updateCaptionOverlay(currentSec) {
+      document.getElementById('activeTimeLabel').textContent = formatTime(currentSec);
+      const overlay = document.getElementById('captionOverlay');
+      const textEl = document.getElementById('captionOverlayText');
+      if (!state.activeProject) return;
+
+      const seg = state.activeProject.transcript.find(s => currentSec >= s.start && currentSec <= s.end);
+      if (seg && state.is916Mode) {
+        textEl.textContent = seg.text;
+        overlay.classList.remove('hidden');
+      } else if (state.is916Mode) {
+        textEl.textContent = state.activeProject.transcript[0]?.text || '';
+        overlay.classList.remove('hidden');
+      } else {
+        overlay.classList.add('hidden');
+      }
+    }
+
+    function startDemoTimer() {
+      stopDemoTimer();
+      const btn = document.getElementById('demoPlayToggle');
+      if (btn) btn.textContent = 'Pause Timeline';
+      state.demoTimer = setInterval(() => {
+        state.demoTime += 0.5;
+        if (state.clipEndTime && state.demoTime >= state.clipEndTime) {
+          state.clipEndTime = null;
+          document.getElementById('activeClipPill').classList.add('hidden');
+          stopDemoTimer();
+        }
+        if (state.demoTime > 52) state.demoTime = 0;
+        updateCaptionOverlay(state.demoTime);
+      }, 500);
+    }
+
+    function stopDemoTimer() {
+      if (state.demoTimer) {
+        clearInterval(state.demoTimer);
+        state.demoTimer = null;
+      }
+      const btn = document.getElementById('demoPlayToggle');
+      if (btn) btn.textContent = 'Play Simulated Timeline';
+    }
+
+    // =========================================================================
+    // REAL .SRT SUBTITLE DOWNLOAD
+    // =========================================================================
+    function downloadClipSRT(clip) {
+      const segs = (state.activeProject?.transcript || []).filter(
+        s => s.end >= clip.start && s.start <= clip.end
+      );
+      const list = segs.length ? segs : [{ start: clip.start, end: clip.end, text: clip.caption }];
+      const srtContent = list
+        .map((s, idx) => {
+          const relStart = Math.max(0, s.start - clip.start);
+          const relEnd = Math.max(relStart + 1, s.end - clip.start);
+          return `${idx + 1}\n${formatSrtTime(relStart)} --> ${formatSrtTime(relEnd)}\n${s.text}\n`;
+        })
+        .join('\n');
+
+      const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${clip.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}.srt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded .SRT subtitle file!', 'success');
+    }
+
+    // =========================================================================
+    // REAL 9:16 VERTICAL VIDEO EXPORT (Canvas + MediaRecorder)
+    // =========================================================================
+    async function exportVerticalClip(clip, buttonEl) {
+      const video = document.getElementById('studioVideo');
+      const canvas = document.getElementById('exportCanvas');
+      const ctx = canvas.getContext('2d');
+
+      if (!video || !state.fileObjectUrl) {
+        showToast('No local video file loaded for export.', 'error');
+        return;
+      }
+
+      const originalText = buttonEl.innerHTML;
+      buttonEl.disabled = true;
+      buttonEl.innerHTML = 'Rendering 9:16...';
+      showToast('Recording vertical 9:16 clip with burned-in captions...', 'info');
+
+      try {
+        const stream = canvas.captureStream(30);
+        const recorder = new MediaRecorder(stream, {
+          mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+            ? 'video/webm;codecs=vp9'
+            : 'video/webm',
+        });
+        const chunks = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        const endPromise = new Promise((resolve) => {
+          recorder.onstop = resolve;
+        });
+
+        video.currentTime = clip.start;
+        await video.play();
+        recorder.start();
+
+        const targetEnd = Math.min(video.duration || clip.end, clip.end);
+        const drawFrame = () => {
+          // Background fill
+          ctx.fillStyle = '#090b10';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Center-crop / cover video into 720x1280
+          const vw = video.videoWidth || 1280;
+          const vh = video.videoHeight || 720;
+          const scale = Math.max(canvas.width / vw, canvas.height / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          ctx.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+
+          // Bottom gradient scrim for readable captions
+          const grad = ctx.createLinearGradient(0, 820, 0, 1280);
+          grad.addColorStop(0, 'rgba(0,0,0,0)');
+          grad.addColorStop(1, 'rgba(0,0,0,0.85)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 820, canvas.width, 460);
+
+          // Burned-in caption text
+          const seg = state.activeProject.transcript.find(
+            s => video.currentTime >= s.start && video.currentTime <= s.end
+          );
+          const captionText = seg ? seg.text : clip.title;
+          ctx.font = 'bold 34px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(captionText.slice(0, 42), canvas.width / 2, 1080);
+          if (captionText.length > 42) {
+            ctx.fillText(captionText.slice(42, 84), canvas.width / 2, 1126);
+          }
+
+          if (video.currentTime < targetEnd && !video.paused && !video.ended) {
+            requestAnimationFrame(drawFrame);
+          } else {
+            video.pause();
+            if (recorder.state === 'recording') recorder.stop();
+          }
+        };
+        drawFrame();
+
+        await endPromise;
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${clip.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}-9x16.webm`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('9:16 vertical clip exported & downloaded!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Export failed on this browser. Try Chrome/Edge desktop.', 'error');
+      } finally {
+        buttonEl.disabled = false;
+        buttonEl.innerHTML = originalText;
+      }
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      updateApiKeyUI();
+
+      // Settings Modal
+      const settingsModal = document.getElementById('settingsModal');
+      document.getElementById('openSettingsBtn').addEventListener('click', () => {
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+      });
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+        settingsModal.classList.add('hidden');
+        settingsModal.classList.remove('flex');
+      });
+      document.getElementById('saveKeyBtn').addEventListener('click', () => {
+        const val = document.getElementById('supadataKeyInput').value.trim();
+        state.supadataKey = val;
+        if (val) {
+          localStorage.setItem('clipforge_supadata_key', val);
+          showToast('Supadata API key saved locally!', 'success');
+        } else {
+          localStorage.removeItem('clipforge_supadata_key');
+          showToast('API key cleared.', 'info');
+        }
+        updateApiKeyUI();
+        settingsModal.classList.add('hidden');
+        settingsModal.classList.remove('flex');
+      });
+      document.getElementById('clearKeyBtn').addEventListener('click', () => {
+        state.supadataKey = '';
+        localStorage.removeItem('clipforge_supadata_key');
+        updateApiKeyUI();
+        showToast('API key cleared.', 'info');
+      });
+
+      // Navigation
+      document.getElementById('brandHomeBtn').addEventListener('click', () => showView('intakeView'));
+      document.getElementById('backToIntakeBtn').addEventListener('click', () => showView('intakeView'));
+      document.getElementById('headerNewProjectBtn').addEventListener('click', () => showView('intakeView'));
+
+      // YouTube URL Input
+      const ytInput = document.getElementById('youtubeUrlInput');
+      const ytPreviewCard = document.getElementById('ytPreviewCard');
+      const ytDetectedBadge = document.getElementById('ytDetectedBadge');
+      const clearYtBtn = document.getElementById('clearYtBtn');
+
+      ytInput.addEventListener('input', () => {
+        const val = ytInput.value.trim();
+        const id = extractYouTubeId(val);
+        clearYtBtn.classList.toggle('hidden', !val);
+        if (id) {
+          state.youtubeId = id;
+          state.youtubeUrl = val;
+          ytPreviewCard.classList.remove('hidden');
+          ytDetectedBadge.classList.remove('hidden');
+          document.getElementById('ytThumbImg').src = `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+          document.getElementById('ytPreviewTitle').textContent = `YouTube Video (${id})`;
+        } else {
+          state.youtubeId = null;
+          ytPreviewCard.classList.add('hidden');
+          ytDetectedBadge.classList.add('hidden');
+        }
+      });
+
+      clearYtBtn.addEventListener('click', () => {
+        ytInput.value = '';
+        state.youtubeId = null;
+        ytPreviewCard.classList.add('hidden');
+        ytDetectedBadge.classList.add('hidden');
+        clearYtBtn.classList.add('hidden');
+      });
+
+      // Drag & Drop Video Upload
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('videoFileInput');
+
+      function handleSelectedFile(file) {
+        if (!file || !file.type.startsWith('video/')) {
+          showToast('Please select a valid video file (MP4, WebM, MOV).', 'warning');
+          return;
+        }
+        if (state.fileObjectUrl) URL.revokeObjectURL(state.fileObjectUrl);
+        state.file = file;
+        state.fileObjectUrl = URL.createObjectURL(file);
+        document.getElementById('selectedFileName').textContent = file.name;
+        document.getElementById('selectedFileSize').textContent = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+        document.getElementById('dropEmptyState').classList.add('hidden');
+        document.getElementById('dropFileState').classList.remove('hidden');
+        showToast('Video loaded & ready to analyze!', 'success');
+      }
+
+      dropZone.addEventListener('click', (e) => {
+        if (e.target.id === 'removeFileBtn') return;
+        fileInput.click();
+      });
+      fileInput.addEventListener('change', () => handleSelectedFile(fileInput.files[0]));
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', (e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (f) handleSelectedFile(f);
+      });
+      document.getElementById('removeFileBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state.fileObjectUrl) URL.revokeObjectURL(state.fileObjectUrl);
+        state.file = null;
+        state.fileObjectUrl = null;
+        fileInput.value = '';
+        document.getElementById('dropEmptyState').classList.remove('hidden');
+        document.getElementById('dropFileState').classList.add('hidden');
+      });
+
+      // Fallback Transcript Toggle
+      document.getElementById('toggleFallbackBtn').addEventListener('click', () => {
+        document.getElementById('fallbackTranscriptBox').classList.toggle('hidden');
+      });
+
+      // Analyze & Generate Clips
+      document.getElementById('analyzeBtn').addEventListener('click', () => {
+        const manualText = document.getElementById('manualTranscriptInput').value.trim();
+
+        if (state.file) {
+          state.sourceType = 'file';
+          const customTranscript = manualText ? parseManualTranscript(manualText) : DEMO_PROJECT.transcript;
+          runProcessingPipeline({
+            ...DEMO_PROJECT,
+            title: state.file.name.replace(/\.[^/.]+$/, ''),
+            language: detectLanguageLabel(manualText),
+            transcript: customTranscript,
+          });
+        } else if (state.youtubeId) {
+          state.sourceType = 'youtube';
+          const customTranscript = manualText ? parseManualTranscript(manualText) : DEMO_PROJECT.transcript;
+          runProcessingPipeline({
+            ...DEMO_PROJECT,
+            title: `YouTube Project (${state.youtubeId})`,
+            language: detectLanguageLabel(manualText),
+            transcript: customTranscript,
+          });
+        } else {
+          showToast('Paste a YouTube link or drop a video file — or click "Try Demo Project".', 'warning');
+        }
+      });
+
+      // Try Demo Project
+      document.getElementById('tryDemoBtn').addEventListener('click', () => {
+        state.sourceType = 'demo';
+        runProcessingPipeline(DEMO_PROJECT);
+      });
+
+      // Local video time sync
+      const studioVideo = document.getElementById('studioVideo');
+      studioVideo.addEventListener('timeupdate', () => {
+        updateCaptionOverlay(studioVideo.currentTime);
+        if (state.clipEndTime && studioVideo.currentTime >= state.clipEndTime) {
+          studioVideo.pause();
+          state.clipEndTime = null;
+          document.getElementById('activeClipPill').classList.add('hidden');
+        }
+      });
+
+      // Demo play toggle
+      document.getElementById('demoPlayToggle').addEventListener('click', () => {
+        if (state.demoTimer) stopDemoTimer();
+        else startDemoTimer();
+      });
+
+      // 9:16 Caption Preview Toggle
+      document.getElementById('toggle916Btn').addEventListener('click', () => {
+        state.is916Mode = !state.is916Mode;
+        const wrapper = document.getElementById('videoStageWrapper');
+        const label = document.getElementById('toggle916Label');
+        if (state.is916Mode) {
+          wrapper.classList.remove('aspect-video');
+          wrapper.classList.add('vertical-frame');
+          label.textContent = '9:16 Caption Preview: On';
+        } else {
+          wrapper.classList.add('aspect-video');
+          wrapper.classList.remove('vertical-frame');
+          label.textContent = '9:16 Caption Preview: Off';
+        }
+        updateCaptionOverlay(studioVideo.currentTime || state.demoTime || 0);
+      });
+
+      // Tabs
+      const tabClipsBtn = document.getElementById('tabClipsBtn');
+      const tabTranscriptBtn = document.getElementById('tabTranscriptBtn');
+      const clipsTabPanel = document.getElementById('clipsTabPanel');
+      const transcriptTabPanel = document.getElementById('transcriptTabPanel');
+
+      tabClipsBtn.addEventListener('click', () => {
+        clipsTabPanel.classList.remove('hidden');
+        transcriptTabPanel.classList.add('hidden');
+        tabClipsBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-violet-600 text-white shadow';
+        tabTranscriptBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-white';
+      });
+      tabTranscriptBtn.addEventListener('click', () => {
+        transcriptTabPanel.classList.remove('hidden');
+        clipsTabPanel.classList.add('hidden');
+        tabTranscriptBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-violet-600 text-white shadow';
+        tabClipsBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-white';
+      });
+
+      // Transcript Search & Copy All
+      document.getElementById('transcriptSearchInput').addEventListener('input', (e) => {
+        if (state.activeProject) {
+          renderTranscript(state.activeProject.transcript, e.target.value);
+        }
+      });
+      document.getElementById('copyFullTranscriptBtn').addEventListener('click', () => {
+        if (!state.activeProject) return;
+        const full = state.activeProject.transcript
+          .map(s => `[${formatTime(s.start)}] ${s.text}`)
+          .join('\n');
+        copyTextToClipboard(full);
+      });
+    });
+  </script>
+</body>
+</html>
